@@ -14,6 +14,7 @@ import 'package:rhockai/core/config/app_theme.dart';
 import 'package:rhockai/core/config/design_system.dart';
 import 'package:rhockai/core/providers/api_client_provider.dart';
 import 'package:rhockai/core/services/health_service.dart';
+import 'package:rhockai/core/utils/premium_gate.dart';
 import 'package:rhockai/features/dashboard/widgets/calendar_card.dart';
 import 'package:rhockai/features/dashboard/widgets/muscle_heatmap_card.dart';
 import 'package:rhockai/features/gamification/widgets/squad_challenge_card.dart';
@@ -73,6 +74,9 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
   }
 
   Future<void> _uploadVideo() async {
+    if (!requirePremium(context, ref)) {
+      return;
+    }
     // 1. Pick video file
     final result = await FilePicker.platform.pickFiles(
       type: FileType.video,
@@ -155,6 +159,8 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const TrialBanner(),
+
                         // WELCOME HERO SECTION
                         _buildHeroSection(currentUser?['full_name'] ?? 'Champ', isMobile, l10n),
                         
@@ -290,7 +296,12 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
               ),
               const SizedBox(width: 12),
               _heroActionButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AIWorkoutPlanScreen())),
+                onPressed: () {
+                  if (!requirePremium(context, ref)) {
+                    return;
+                  }
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const AIWorkoutPlanScreen()));
+                },
                 label: l10n.aiCircuit,
                 icon: Icons.auto_awesome,
                 isPrimary: false,
@@ -863,6 +874,9 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
                   Navigator.push(context, MaterialPageRoute(builder: (context) => const ExercisesListScreen()));
                 }),
                 _buildSidebarItem(Icons.auto_awesome, 'AI WORKOUT PLAN', false, onTap: () {
+                  if (!requirePremium(context, ref)) {
+                    return;
+                  }
                   Navigator.push(context, MaterialPageRoute(builder: (context) => const AIWorkoutPlanScreen()));
                 }),
                 _buildSidebarItem(Icons.psychology_rounded, 'COACH COMMAND', false, onTap: () {

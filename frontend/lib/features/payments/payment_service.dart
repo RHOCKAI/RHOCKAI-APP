@@ -18,6 +18,7 @@ class PaymentService {
   final Dio _dio;
   final Ref _ref; // Added to access other providers
   WebSocketChannel? _channel;
+  String? _connectedToken;
 
   PaymentService(this._dio, this._ref);
 
@@ -63,20 +64,32 @@ class PaymentService {
     }
   }
 
-  /// Connect to WebSocket to listen for payment success
+  /// Connect to WebSocket to listen for payment success & live coach nudges
   void connectToNotifications(String userToken, BuildContext context) {
-    // Assuming ApiConstants.baseUrl has the host, we replace http with ws
+    if (_channel != null && _connectedToken == userToken) {
+      return;
+    }
+    _channel?.sink.close();
+    _connectedToken = userToken;
+
     final String host = ApiConstants.baseUrl.replaceAll('http', 'ws');
     final wsUrl = Uri.parse('$host/notifications/ws?token=$userToken');
-    
+
     _channel = WebSocketChannel.connect(wsUrl);
 
     _channel!.stream.listen((message) {
       final data = jsonDecode(message);
-      
+
       if (data['type'] == 'payment_success') {
         if (context.mounted) {
           _showSuccessDialog(context, data['message']);
+        }
+      } else if (data['type'] == 'coach_nudge') {
+        if (context.mounted) {
+          final coach = data['coach_name'] ?? 'Coach';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('$coach: ${data['message']}')),
+          );
         }
       } else if (data['type'] == 'admin_payment_alert') {
         debugPrint("ADMIN ALERT: ${data['message']}");
@@ -88,6 +101,9 @@ class PaymentService {
       }
     }, onError: (error) {
       debugPrint('WebSocket Error: $error');
+      _connectedToken = null;
+    }, onDone: () {
+      _connectedToken = null;
     });
   }
 

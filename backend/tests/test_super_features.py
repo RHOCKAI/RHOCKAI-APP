@@ -240,3 +240,37 @@ def test_coach_dashboard_flagged_and_adjust_plan(client, auth_headers, db, test_
     )
     assert adj_resp.status_code == 200
     assert adj_resp.json()["new_target_reps"] == 9
+
+
+def test_password_reset_token_cannot_authenticate_api(client, test_user):
+    reset_token = create_access_token(
+        data={"sub": test_user.email, "type": "password_reset"}
+    )
+    resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {reset_token}"},
+    )
+    assert resp.status_code == 401
+
+
+def test_premium_endpoints_require_active_trial_or_subscription(
+    client, free_user_headers
+):
+    assert client.get("/api/v1/workouts/plan/today", headers=free_user_headers).status_code == 403
+    assert client.get("/api/v1/health/today", headers=free_user_headers).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/coach/voice-command",
+            headers=free_user_headers,
+            json={"transcript": "give me a tip"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/coach/session-debrief",
+            headers=free_user_headers,
+            json={"exercise_type": "pushup", "total_reps": 5},
+        ).status_code
+        == 403
+    )

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
 from app.core.database import get_db
-from app.api.deps import get_current_active_user
+from app.api.deps import get_current_active_user, get_premium_user
 from app.models.user import User
 from app.models.workout_session import WorkoutSession
 from app.schemas.session import SessionCreate, SessionUpdate, SessionResponse
@@ -100,7 +100,7 @@ async def get_session(
 
 @router.get("/plan/today")
 async def get_today_ai_plan(
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -189,7 +189,7 @@ async def get_today_ai_plan(
 @router.post("/plan/adapt/{planned_exercise_id}")
 async def adapt_plan_exercise(
     planned_exercise_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -228,7 +228,7 @@ async def adapt_plan_exercise(
 @router.post("/plan/exercises/{planned_exercise_id}/complete")
 async def complete_ai_plan_exercise(
     planned_exercise_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
     db: Session = Depends(get_db),
 ):
     from app.models.workout_plan import PlannedExercise, ScheduledWorkout, WorkoutPlan

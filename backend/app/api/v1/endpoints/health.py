@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_premium_user
 from app.core.database import get_db
 from app.models.user import User
 from app.models.wearable import DailyHealthMetric
@@ -93,7 +93,7 @@ def _readiness_guidance(score: int) -> tuple[float, str]:
 def upsert_health_metrics(
     payload: HealthMetricCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
 ) -> HealthMetricResponse:
     """Sync daily wearable metrics (Apple Health / Health Connect) for readiness scoring."""
     target_dt = payload.date or datetime.now(timezone.utc)
@@ -151,7 +151,7 @@ def upsert_health_metrics(
 @router.get("/today", response_model=HealthMetricResponse)
 def get_today_readiness(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
 ) -> HealthMetricResponse:
     """Return today's wearable readiness score and AI intensity guidance."""
     today = datetime.now(timezone.utc).date()
@@ -191,7 +191,7 @@ def get_today_readiness(
 def get_health_history(
     days: int = Query(14, ge=1, le=90),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
 ) -> List[HealthMetricResponse]:
     """Return recent daily biometric readiness entries."""
     since = datetime.now(timezone.utc) - timedelta(days=days)

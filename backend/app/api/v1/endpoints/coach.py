@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_premium_user
 from app.core.database import get_db
 from app.models.user import User
 from app.services.ai_coach_service import AICoachService
@@ -30,7 +30,7 @@ class SessionDebriefRequest(BaseModel):
 def process_voice_command(
     request: VoiceCommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
 ) -> Any:
     """Process a voice command from the user during a workout."""
     coach_service = AICoachService(db)
@@ -49,7 +49,7 @@ def process_voice_command(
 def generate_session_debrief(
     request: SessionDebriefRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_premium_user),
 ) -> Any:
     """Generate an AI post-workout biomechanical debrief from per-rep telemetry."""
     coach_service = AICoachService(db)

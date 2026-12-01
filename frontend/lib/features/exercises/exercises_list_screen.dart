@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_theme.dart';
 import '../../core/constants/exercises.dart';
+import '../../core/utils/premium_gate.dart';
 import '../../core/widgets/exercise_image.dart';
 import '../../features/workout/pre_workout_screen.dart';
 
-class ExercisesListScreen extends StatefulWidget {
+class ExercisesListScreen extends ConsumerStatefulWidget {
   const ExercisesListScreen({super.key});
 
   @override
-  State<ExercisesListScreen> createState() => _ExercisesListScreenState();
+  ConsumerState<ExercisesListScreen> createState() => _ExercisesListScreenState();
 }
 
-class _ExercisesListScreenState extends State<ExercisesListScreen>
+class _ExercisesListScreenState extends ConsumerState<ExercisesListScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _searchQuery = '';
@@ -289,19 +291,26 @@ class _ExercisesListScreenState extends State<ExercisesListScreen>
   Widget _buildExerciseCard(BuildContext context, ExerciseData exercise) {
     final diffColor = _difficultyColors[exercise.difficulty] ??
         const Color(0xFF00D9FF);
+    final isLocked =
+        exercise.difficulty == 'advanced' && !hasPremiumAccess(ref);
 
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PreWorkoutScreen(
-            exerciseType: exercise.id,
-            title: exercise.name,
-            description: exercise.description,
-            imageUrl: exercise.imageUrl,
+      onTap: () {
+        if (isLocked && !requirePremium(context, ref)) {
+          return;
+        }
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PreWorkoutScreen(
+              exerciseType: exercise.id,
+              title: exercise.name,
+              description: exercise.description,
+              imageUrl: exercise.imageUrl,
+            ),
           ),
-        ),
-      ),
+        );
+      },
       child: Container(
         decoration: AppTheme.cardDecoration(context),
         child: Column(
@@ -347,7 +356,9 @@ class _ExercisesListScreenState extends State<ExercisesListScreen>
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          exercise.difficulty.toUpperCase(),
+                          isLocked
+                              ? 'PRO · ${exercise.difficulty.toUpperCase()}'
+                              : exercise.difficulty.toUpperCase(),
                           style: const TextStyle(
                             fontSize: 8,
                             fontWeight: FontWeight.w900,
