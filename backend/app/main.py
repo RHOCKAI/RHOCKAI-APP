@@ -14,8 +14,9 @@ import os
 import time
 
 from app.core.config import settings
-from app.core.database import Base, engine, ensure_database_schema
+from app.core.database import Base, SessionLocal, engine, ensure_database_schema
 from app.api.v1.router import api_router
+from app.services.exercise_seed import ensure_default_exercises
 
 # Configure logging
 logging.basicConfig(
@@ -33,11 +34,12 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# CORS Middleware
+# CORS Middleware (avoid allow_credentials=True when wildcard origin is configured)
+_allow_credentials = "*" not in settings.ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -83,6 +85,14 @@ async def startup_event():
     try:
         Base.metadata.create_all(bind=engine)
         ensure_database_schema()
+        if settings.ENVIRONMENT != "test":
+            db = SessionLocal()
+            try:
+                added = ensure_default_exercises(db)
+                if added:
+                    logger.info(f"Seeded {added} default exercises")
+            finally:
+                db.close()
         logger.info("Database tables created successfully")
     except Exception as e:
         logger.error(f"Failed to create database tables: {e}")

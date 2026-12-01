@@ -3,13 +3,15 @@ import hashlib
 import json
 import httpx
 from fastapi import HTTPException
-from app.config import settings
+from app.core.config import settings
 
 class LemonSqueezyService:
     BASE_URL = "https://api.lemonsqueezy.com/v1"
 
     @staticmethod
     def verify_webhook_signature(payload: bytes, signature: str) -> bool:
+        if not settings.LEMONSQUEEZY_WEBHOOK_SECRET or not signature:
+            return False
         secret = settings.LEMONSQUEEZY_WEBHOOK_SECRET.encode('utf-8')
         mac = hmac.new(secret, msg=payload, digestmod=hashlib.sha256)
         return hmac.compare_digest(mac.hexdigest(), signature)

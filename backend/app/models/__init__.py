@@ -4,6 +4,7 @@ from app.models.workout_session import WorkoutSession
 from app.models.workout_plan import WorkoutPlan, ScheduledWorkout, PlannedExercise
 from app.models.wearable import DailyHealthMetric
 from app.models.exercise import Exercise
+from app.models.squad import SquadChallenge, SquadChallengeParticipant
 from app.models.subscription import Subscription, SubscriptionStatus, SubscriptionPlan
 from app.models.analytics import (
     AppSession, 
@@ -27,6 +28,8 @@ __all__ = [
     "PlannedExercise",
     "DailyHealthMetric",
     "Exercise",
+    "SquadChallenge",
+    "SquadChallengeParticipant",
     "Subscription",
     "SubscriptionStatus",
     "SubscriptionPlan",

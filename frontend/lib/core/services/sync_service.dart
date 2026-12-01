@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/camera_ai/session/session_storage.dart';
 
 
+import '../constants/api_constants.dart';
 import '../providers/api_client_provider.dart';
 
 final syncServiceProvider = Provider((ref) => SyncService(ref));
@@ -50,7 +51,18 @@ class SyncService {
       
       for (final session in pending) {
         try {
-          await apiClient.post('/sessions', data: session.toJson());
+          final createResponse = await apiClient.post(
+            ApiConstants.sessions,
+            data: {
+              'exercise_type': session.exerciseType,
+              'start_time': session.startTime.toIso8601String(),
+            },
+          );
+          final remoteId = createResponse.data['id'];
+          await apiClient.patch(
+            '${ApiConstants.sessions}/$remoteId',
+            data: session.toApiJson(),
+          );
           await _storage.markAsSynced(session.id);
           debugPrint('✅ Synced session ${session.id}');
         } catch (e) {

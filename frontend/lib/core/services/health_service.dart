@@ -1,5 +1,40 @@
 import 'package:flutter/foundation.dart';
 import 'package:health/health.dart';
+import '../constants/api_constants.dart';
+import '../network/api_client.dart';
+
+class DailyReadinessData {
+  final bool hasData;
+  final int readinessScore;
+  final double intensityMultiplier;
+  final String coachingNote;
+  final double? sleepHours;
+  final int? restingHeartRate;
+  final double? hrvMs;
+
+  const DailyReadinessData({
+    required this.hasData,
+    required this.readinessScore,
+    required this.intensityMultiplier,
+    required this.coachingNote,
+    this.sleepHours,
+    this.restingHeartRate,
+    this.hrvMs,
+  });
+
+  factory DailyReadinessData.fromJson(Map<String, dynamic> json) {
+    return DailyReadinessData(
+      hasData: json['has_data'] as bool? ?? false,
+      readinessScore: (json['readiness_score'] as num?)?.toInt() ?? 85,
+      intensityMultiplier:
+          (json['intensity_multiplier'] as num?)?.toDouble() ?? 1.0,
+      coachingNote: json['coaching_note'] as String? ?? '',
+      sleepHours: (json['sleep_duration_hours'] as num?)?.toDouble(),
+      restingHeartRate: (json['resting_heart_rate'] as num?)?.toInt(),
+      hrvMs: (json['heart_rate_variability'] as num?)?.toDouble(),
+    );
+  }
+}
 
 class HealthService {
   static final HealthService _instance = HealthService._internal();
@@ -14,6 +49,9 @@ class HealthService {
     HealthDataType.ACTIVE_ENERGY_BURNED,
     HealthDataType.WORKOUT,
     HealthDataType.HEART_RATE,
+    HealthDataType.SLEEP_ASLEEP,
+    HealthDataType.RESTING_HEART_RATE,
+    HealthDataType.HEART_RATE_VARIABILITY_SDNN,
   ];
 
   Future<void> initialize() async {
@@ -39,7 +77,6 @@ class HealthService {
     }
 
     try {
-      // Request access
       bool hasPermissions = await _health!.hasPermissions(_types) ?? false;
       if (!hasPermissions) {
         hasPermissions = await _health!.requestAuthorization(_types);
@@ -71,16 +108,89 @@ class HealthService {
         return null;
       }
 
-      // Get the most recent value
       data.sort((a, b) => b.dateTo.compareTo(a.dateTo));
       final latestValue = data.first.value;
-      
+
       if (latestValue is NumericHealthValue) {
         return latestValue.numericValue.toDouble();
       }
       return null;
     } catch (e) {
       debugPrint('Error fetching heart rate: $e');
+      return null;
+    }
+  }
+
+  /// Syncs sleep, resting heart rate, and HRV with the backend readiness endpoint.
+  Future<DailyReadinessData?> syncDailyReadiness(ApiClient apiClient) async {
+    double? sleepHours;
+    int? restingHr;
+    double? hrvMs;
+
+    if (!kIsWeb) {
+      try {
+        await initialize();
+        final hasPerms = _isConfigured && await requestPermissions();
+        if (hasPerms && _health != null) {
+          final now = DateTime.now();
+          final yesterday = now.subtract(const Duration(hours: 24));
+          final points = await _health!.getHealthDataFromTypes(
+            startTime: yesterday,
+            endTime: now,
+            types: [
+              HealthDataType.SLEEP_ASLEEP,
+              HealthDataType.RESTING_HEART_RATE,
+              HealthDataType.HEART_RATE_VARIABILITY_SDNN,
+            ],
+          );
+
+          double sleepMinutes = 0;
+          for (final point in points) {
+            if (point.type == HealthDataType.SLEEP_ASLEEP &&
+                point.value is NumericHealthValue) {
+              sleepMinutes +=
+                  (point.value as NumericHealthValue).numericValue.toDouble();
+            } else if (point.type == HealthDataType.RESTING_HEART_RATE &&
+                point.value is NumericHealthValue) {
+              restingHr =
+                  (point.value as NumericHealthValue).numericValue.round();
+            } else if (point.type ==
+                    HealthDataType.HEART_RATE_VARIABILITY_SDNN &&
+                point.value is NumericHealthValue) {
+              hrvMs =
+                  (point.value as NumericHealthValue).numericValue.toDouble();
+            }
+          }
+          if (sleepMinutes > 0) {
+            sleepHours = double.parse((sleepMinutes / 60.0).toStringAsFixed(1));
+          }
+        }
+      } catch (e) {
+        debugPrint('Wearable metric collection warning: $e');
+      }
+    }
+
+    try {
+      if (sleepHours != null || restingHr != null || hrvMs != null) {
+        final response = await apiClient.post(
+          ApiConstants.healthMetrics,
+          data: {
+            if (sleepHours != null) 'sleep_duration_hours': sleepHours,
+            if (restingHr != null) 'resting_heart_rate': restingHr,
+            if (hrvMs != null) 'heart_rate_variability': hrvMs,
+          },
+        );
+        return DailyReadinessData.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+
+      final response = await apiClient.get(ApiConstants.healthToday);
+      return DailyReadinessData.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+    } catch (e) {
+      debugPrint('Failed to sync daily readiness: $e');
       return null;
     }
   }
@@ -94,14 +204,13 @@ class HealthService {
     if (!_isConfigured || _health == null) {
       return;
     }
-    
+
     try {
       bool hasPermissions = await requestPermissions();
       if (!hasPermissions) {
         return;
       }
 
-      // 1. Write Calories
       if (caloriesBurned > 0) {
         await _health!.writeHealthData(
           value: caloriesBurned,
@@ -111,7 +220,6 @@ class HealthService {
         );
       }
 
-      // 2. Write Workout Session
       await _health!.writeWorkoutData(
         activityType: HealthWorkoutActivityType.CROSS_TRAINING,
         title: 'Rhockai: $exerciseName',

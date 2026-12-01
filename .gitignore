@@ -15,6 +15,9 @@ frontend/android/local.properties
 frontend/android/key.properties
 frontend/android/app/src/main/res/raw/auth_config.json
 frontend/.env
+frontend/analysis_*.txt
+frontend/analyze_*.txt
+frontend/build_*.txt
 
 # Python
 .env

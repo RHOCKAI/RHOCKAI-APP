@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     # AI
     MIN_POSE_CONFIDENCE: float = 0.5
     CALORIES_PER_REP: dict = {}
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.0-flash"
 
     # Pagination
     DEFAULT_PAGE_SIZE: int = 20

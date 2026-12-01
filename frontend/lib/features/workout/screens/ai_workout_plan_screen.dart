@@ -41,6 +41,7 @@ class _AIWorkoutPlanScreenState extends ConsumerState<AIWorkoutPlanScreen> {
       MaterialPageRoute(
         builder: (context) => CameraAIScreen(
           exerciseType: exercise.exerciseType,
+          plannedExerciseId: exercise.id,
           targetReps: exercise.reps,
           targetSets: exercise.sets,
           onWorkoutCompleted: () => ref

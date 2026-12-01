@@ -26,11 +26,13 @@ class RepData {
 
   factory RepData.fromJson(Map<String, dynamic> json) {
     return RepData(
-      repNumber: json['rep_number'] as int,
-      accuracy: (json['accuracy'] as num).toDouble(),
-      formIssues: List<String>.from(json['form_issues'] ?? []),
+      repNumber: (json['rep_number'] as num?)?.toInt() ?? 1,
+      accuracy: (json['accuracy'] as num?)?.toDouble() ?? 0.0,
+      formIssues: List<String>.from(json['form_issues'] ?? const []),
       tempoScore: (json['tempo_score'] as num?)?.toDouble() ?? 0.0,
-      timestamp: DateTime.parse(json['timestamp'] as String),
+      timestamp: json['timestamp'] != null
+          ? DateTime.parse(json['timestamp'].toString())
+          : DateTime.now(),
     );
   }
 }
@@ -119,32 +121,41 @@ class WorkoutSession {
       };
 
   factory WorkoutSession.fromJson(Map<String, dynamic> json) {
-    // Parse reps data
+    // Parse reps data from either SQLite JSON string or API JSON list
     List<RepData> repsList = [];
-    if (json['reps_data'] != null) {
-      final repsDataString = json['reps_data'] as String;
-      final repsDataList = jsonDecode(repsDataString) as List;
+    final rawReps = json['reps_data'];
+    if (rawReps is String && rawReps.isNotEmpty) {
+      final repsDataList = jsonDecode(rawReps) as List;
       repsList = repsDataList
+          .map((r) => RepData.fromJson(r as Map<String, dynamic>))
+          .toList();
+    } else if (rawReps is List) {
+      repsList = rawReps
           .map((r) => RepData.fromJson(r as Map<String, dynamic>))
           .toList();
     }
 
+    final sharedRaw = json['shared_to_social'];
+    final isShared = sharedRaw is bool
+        ? sharedRaw
+        : ((sharedRaw as num?)?.toInt() ?? 0) == 1;
+
     return WorkoutSession(
-      id: json['id'] as String,
+      id: json['id'].toString(),
       exerciseType: json['exercise_type'] as String,
-      startTime: DateTime.parse(json['start_time'] as String),
+      startTime: DateTime.parse(json['start_time'].toString()),
       endTime: json['end_time'] != null
-          ? DateTime.parse(json['end_time'] as String)
+          ? DateTime.parse(json['end_time'].toString())
           : null,
-      totalReps: json['total_reps'] as int? ?? 0,
-      correctReps: json['correct_reps'] as int? ?? 0,
+      totalReps: (json['total_reps'] as num?)?.toInt() ?? 0,
+      correctReps: (json['correct_reps'] as num?)?.toInt() ?? 0,
       averageAccuracy: (json['average_accuracy'] as num?)?.toDouble() ?? 0.0,
       averageTempoScore:
           (json['average_tempo_score'] as num?)?.toDouble() ?? 0.0,
-      caloriesBurned: json['calories_burned'] as int? ?? 0,
-      duration: Duration(seconds: json['duration_seconds'] as int? ?? 0),
+      caloriesBurned: (json['calories_burned'] as num?)?.toInt() ?? 0,
+      duration: Duration(seconds: (json['duration_seconds'] as num?)?.toInt() ?? 0),
       videoUrl: json['video_url'] as String?,
-      sharedToSocial: (json['shared_to_social'] as int? ?? 0) == 1,
+      sharedToSocial: isShared,
       reps: repsList,
     );
   }

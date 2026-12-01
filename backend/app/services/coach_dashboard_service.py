@@ -5,7 +5,7 @@ from typing import List, Dict, Any
 
 from app.models.user import User
 from app.models.workout_session import WorkoutSession
-from app.models.workout_plan import ScheduledWorkout
+from app.models.workout_plan import PlannedExercise, ScheduledWorkout, WorkoutPlan
 from app.models.wearable import DailyHealthMetric
 
 class CoachDashboardService:
@@ -80,10 +80,16 @@ class CoachDashboardService:
                 
             # If the user has any flags, add them to the dashboard alert list
             if flags:
+                last_active = (
+                    recent_sessions[0].created_at.isoformat()
+                    if recent_sessions and recent_sessions[0].created_at
+                    else None
+                )
                 flagged_clients.append({
                     "user_id": client.id,
                     "name": client.full_name or client.email,
                     "profile_picture": client.profile_picture,
+                    "last_active": last_active,
                     "flags": flags,
                     "total_severity": "high" if any(f['severity'] == 'high' for f in flags) else "medium"
                 })
@@ -92,3 +98,31 @@ class CoachDashboardService:
         flagged_clients.sort(key=lambda x: 0 if x["total_severity"] == "high" else 1)
         
         return flagged_clients
+
+    def adjust_client_target(
+        self, client_id: int, rep_delta: int = -2
+    ) -> Dict[str, Any]:
+        """Adjust target reps on a client's next uncompleted planned exercise."""
+        next_exercise = (
+            self.db.query(PlannedExercise)
+            .join(ScheduledWorkout)
+            .join(WorkoutPlan)
+            .filter(
+                WorkoutPlan.user_id == client_id,
+                WorkoutPlan.is_active == True,
+                PlannedExercise.is_completed == False,
+            )
+            .order_by(ScheduledWorkout.day_number.asc(), PlannedExercise.order.asc())
+            .first()
+        )
+        if not next_exercise:
+            raise ValueError("No active planned exercise found for this client.")
+
+        new_reps = max(1, next_exercise.target_reps + rep_delta)
+        next_exercise.target_reps = new_reps
+        self.db.commit()
+        return {
+            "client_id": client_id,
+            "planned_exercise_id": next_exercise.id,
+            "new_target_reps": new_reps,
+        }

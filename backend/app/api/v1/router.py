@@ -3,7 +3,22 @@ Main API router - combines all endpoint routers
 """
 
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, sessions, analytics, tracking, admin_analytics, ai, workouts, gamification, payments, notifications, system, coach, coach_dashboard
+from app.api.v1.endpoints import (
+    auth,
+    sessions,
+    analytics,
+    tracking,
+    admin_analytics,
+    ai,
+    workouts,
+    gamification,
+    payments,
+    notifications,
+    system,
+    coach,
+    coach_dashboard,
+    health,
+)
 
 # Create main API router
 api_router = APIRouter()
@@ -85,4 +100,10 @@ api_router.include_router(
     coach_dashboard.router,
     prefix="/coach-dashboard",
     tags=["Human Coaching Dashboard"],
+)
+
+api_router.include_router(
+    health.router,
+    prefix="/health",
+    tags=["Wearable Health & Readiness"],
 )

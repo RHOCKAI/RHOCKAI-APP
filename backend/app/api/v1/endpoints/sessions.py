@@ -106,8 +106,13 @@ async def get_today_ai_plan(
     """
     Fetch or auto-generate today's progressive overload AI workout plan.
     """
+    from app.models.exercise import Exercise
     from app.models.workout_plan import WorkoutPlan, ScheduledWorkout, PlannedExercise
     from app.services.ai_workout_generator import AIWorkoutGenerator
+    from app.services.exercise_seed import ensure_default_exercises
+
+    if db.query(Exercise.id).first() is None:
+        ensure_default_exercises(db)
 
     generator = AIWorkoutGenerator(db)
 

@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import inspect, text
 from app.core.database import get_db, engine, Base
 from app.core.config import settings
+from app.api.deps import get_admin_user
+from app.models.user import User
 import logging
 
 logger = logging.getLogger(__name__)
@@ -21,10 +23,18 @@ async def get_system_version():
     }
 
 @router.get("/fix-database")
-async def fix_database(db: Session = Depends(get_db)):
+async def fix_database(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_admin_user),
+):
     """
-    Emergency endpoint to fix database schema issues by adding missing columns.
+    Emergency admin-only endpoint to repair missing columns in older schemas.
     """
+    if settings.ENVIRONMENT == "production" and not settings.DEBUG:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Schema repair endpoint is disabled in production.",
+        )
     results = []
     try:
         inspector = inspect(engine)

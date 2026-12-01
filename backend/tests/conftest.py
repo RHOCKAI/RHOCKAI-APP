@@ -7,6 +7,7 @@ Uses an in-memory SQLite database so no real PostgreSQL instance is needed.
 import os
 
 os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only")
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 
 import pytest

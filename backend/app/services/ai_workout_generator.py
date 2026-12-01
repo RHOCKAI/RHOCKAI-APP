@@ -96,7 +96,17 @@ class AIWorkoutGenerator:
         if not plan:
             raise ValueError("Plan not found")
             
-        focus = {muscle.casefold() for muscle in focus_muscles}
+        focus = set()
+        alias_map = {
+            "abs": {"abs", "core", "obliques"},
+            "core": {"core", "abs", "obliques"},
+            "quads": {"quads", "quadriceps"},
+            "quadriceps": {"quadriceps", "quads"},
+        }
+        for muscle in focus_muscles:
+            key = muscle.casefold()
+            focus.update(alias_map.get(key, {key}))
+
         exercises = self.db.query(Exercise).order_by(Exercise.id.asc()).all()
         selected_exercises = [
             exercise

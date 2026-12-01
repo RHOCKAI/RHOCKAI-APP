@@ -36,6 +36,7 @@ import '../../ai_engine/tflite/pose_pipeline_coordinator.dart';
 /// 📸 Enhanced Camera AI Screen - Futuristic Workout Overlay
 class CameraAIScreen extends ConsumerStatefulWidget {
   final String exerciseType;
+  final int? plannedExerciseId;
   final bool isDemo;
   final int? targetReps;
   final int? targetSets;
@@ -43,6 +44,7 @@ class CameraAIScreen extends ConsumerStatefulWidget {
 
   const CameraAIScreen({
     required this.exerciseType,
+    this.plannedExerciseId,
     this.isDemo = false,
     this.targetReps,
     this.targetSets,
@@ -1022,21 +1024,55 @@ class _CameraAIScreenState extends ConsumerState<CameraAIScreen>
             right: 24,
             bottom: 150,
             child: AICoachMicButton(
-              plannedExerciseId: 1,
+              plannedExerciseId: widget.plannedExerciseId,
+              currentExercise: _activeExercise,
               onCommandProcessed: (response) {
                 if (!mounted) {
                   return;
                 }
 
+                final action = response['action'] as String? ?? 'motivate';
+                final message = response['message'] as String? ?? '';
+                final data = response['data'] as Map<String, dynamic>?;
+
+                if (message.isNotEmpty) {
+                  unawaited(
+                    VoiceFeedbackService().speak(
+                      message,
+                      priority: VoicePriority.high,
+                    ),
+                  );
+                }
+
                 setState(() {
-                  _feedbackMessage = response['message'];
+                  if (message.isNotEmpty) {
+                    _feedbackMessage = message;
+                  }
                   _feedbackColor = const Color(0xFFFF9900);
 
-                  if (response['action'] == 'update_reps') {
-                    _targetReps = response['data']['new_reps'];
-                  } else if (response['action'] == 'swap_exercise') {
-                    _feedbackMessage =
-                        'Swapping to ${response['data']['new_exercise_name']}...';
+                  if (action == 'update_reps' && data?['new_reps'] != null) {
+                    _targetReps = (data!['new_reps'] as num).toInt();
+                  } else if ((action == 'reduce_reps' ||
+                          action == 'increase_reps') &&
+                      data?['scale_factor'] != null) {
+                    final factor = (data!['scale_factor'] as num).toDouble();
+                    _targetReps = (_targetReps * factor).round().clamp(1, 200);
+                  } else if (action == 'add_rest') {
+                    final extra = (data?['extra_seconds'] as num?)?.toInt() ?? 30;
+                    if (_isResting) {
+                      _adaptiveRestService.addSeconds(extra);
+                    }
+                  } else if (action == 'swap_exercise' && data != null) {
+                    final slug = data['exercise_slug'] as String?;
+                    final swappedName =
+                        data['exercise_name'] as String? ?? 'next exercise';
+                    if (slug != null && slug.isNotEmpty) {
+                      _switchExercise(slug);
+                    }
+                    if (data['target_reps'] != null) {
+                      _targetReps = (data['target_reps'] as num).toInt();
+                    }
+                    _feedbackMessage = 'Swapped to $swappedName';
                     _feedbackColor = const Color(0xFF00D9FF);
                   }
                 });
@@ -1087,7 +1123,7 @@ class _CameraAIScreenState extends ConsumerState<CameraAIScreen>
         accuracy: _accuracy,
         imageSize: _imageSize!,
         isFrontCamera: _currentCameraFacing == CameraLensDirection.front,
-        exerciseType: widget.exerciseType,
+        exerciseType: _activeExercise,
         isSetupPhase: _isSetupPhase,
         isWorkoutActive: _isWorkoutActive,
         calibrationProgress: _calibrationProgress,

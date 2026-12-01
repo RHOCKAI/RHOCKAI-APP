@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_theme.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/network/api_client.dart';
 import 'package:share_plus/share_plus.dart';
 import '../camera_ai/session/session_model.dart';
 import '../gamification/data/models/user_stats.dart';
@@ -41,6 +43,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   bool _showXpOverlay = false;
 
   UserStats _stats = const UserStats();
+  Map<String, dynamic>? _aiDebrief;
 
   @override
   void initState() {
@@ -57,11 +60,35 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
           startTime: widget.session.startTime,
           endTime: widget.session.endTime ?? DateTime.now(),
         );
+        await _fetchSessionDebrief();
       }
 
       // Record workout WITHOUT feedback first so streak/XP show immediately
       await _recordWorkout(feedback: null);
     });
+  }
+
+  Future<void> _fetchSessionDebrief() async {
+    try {
+      final resp = await ApiClient().post(
+        ApiConstants.sessionDebrief,
+        data: {
+          'exercise_type': widget.session.exerciseType,
+          'total_reps': widget.session.totalReps,
+          'correct_reps': widget.session.correctReps,
+          'average_accuracy': widget.session.averageAccuracy,
+          'average_tempo_score': widget.session.averageTempoScore,
+          'reps_data': widget.session.reps.map((r) => r.toJson()).toList(),
+        },
+      );
+      if (mounted && resp.data is Map<String, dynamic>) {
+        setState(() {
+          _aiDebrief = resp.data as Map<String, dynamic>;
+        });
+      }
+    } catch (_) {
+      // Offline fallback uses local heuristic summary
+    }
   }
 
   @override
@@ -779,7 +806,16 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     IconData feedbackIcon;
     Color accentColor;
 
-    if (accuracy >= 85 && tempo >= 80) {
+    if (_aiDebrief != null) {
+      feedbackTitle = (_aiDebrief!['headline'] as String?) ?? 'AI COACH DEBRIEF';
+      feedbackBody = (_aiDebrief!['summary'] as String?) ?? '';
+      feedbackIcon = accuracy >= 85 ? Icons.military_tech_rounded : Icons.auto_awesome;
+      accentColor = accuracy >= 85
+          ? AppTheme.neonGreen
+          : accuracy >= 70
+              ? AppTheme.neonBlue
+              : AppTheme.neonOrange;
+    } else if (accuracy >= 85 && tempo >= 80) {
       feedbackTitle = 'ELITE BIOMECHANICAL EFFICIENCY';
       feedbackBody = 'Exceptional joint symmetry and eccentric tempo control throughout all repetitions. Kinetic chain stability remained intact from rep 1 to ${widget.session.totalReps}. Ready for progressive overload!';
       feedbackIcon = Icons.military_tech_rounded;
@@ -795,6 +831,12 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
       feedbackIcon = Icons.warning_amber_rounded;
       accentColor = AppTheme.neonOrange;
     }
+
+    final debriefBullets = (_aiDebrief?['bullets'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const <String>[];
+    final nextTargetReps = _aiDebrief?['next_target_reps'];
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -864,6 +906,47 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
               fontFamily: 'Outfit',
             ),
           ),
+          if (debriefBullets.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            for (final bullet in debriefBullets)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• ', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold)),
+                    Expanded(
+                      child: Text(
+                        bullet,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (nextTargetReps != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Next session target: $nextTargetReps reps',
+                style: TextStyle(
+                  color: accentColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

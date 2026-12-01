@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.api.deps import get_current_active_user
 from app.models.user import User
 from app.services.ai.pose_analyzer import PoseAnalyzer
+from app.services.exercise_seed import DEFAULT_EXERCISES
 from app.core.config import settings
 
 router = APIRouter()
@@ -56,42 +57,21 @@ class ExerciseInfo(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Exercise catalogue (static data — could be DB-driven in future)
+# Exercise catalogue (synced with DEFAULT_EXERCISES & Flutter biomechanics)
 # ---------------------------------------------------------------------------
 
 EXERCISE_CATALOGUE = [
     ExerciseInfo(
-        id="pushup",
-        name="Push-up",
-        muscle_groups=["chest", "triceps", "shoulders", "core"],
-        difficulty="beginner",
-        calories_per_rep=settings.CALORIES_PER_REP.get("pushup", 0.5),
-        description="A classic upper body compound movement targeting the chest and triceps.",
-    ),
-    ExerciseInfo(
-        id="squat",
-        name="Squat",
-        muscle_groups=["quadriceps", "glutes", "hamstrings", "core"],
-        difficulty="beginner",
-        calories_per_rep=settings.CALORIES_PER_REP.get("squat", 0.32),
-        description="A fundamental lower body exercise for building leg and glute strength.",
-    ),
-    ExerciseInfo(
-        id="plank",
-        name="Plank",
-        muscle_groups=["core", "shoulders", "glutes"],
-        difficulty="beginner",
-        calories_per_rep=settings.CALORIES_PER_REP.get("plank", 0.25),
-        description="An isometric core exercise that builds stability and endurance.",
-    ),
-    ExerciseInfo(
-        id="lunge",
-        name="Lunge",
-        muscle_groups=["quadriceps", "glutes", "hamstrings", "calves"],
-        difficulty="intermediate",
-        calories_per_rep=0.35,
-        description="A unilateral lower body exercise improving balance and leg strength.",
-    ),
+        id=item["slug"],
+        name=item["name"],
+        muscle_groups=item["muscle_groups"],
+        difficulty=item["difficulty"],
+        calories_per_rep=settings.CALORIES_PER_REP.get(
+            item["slug"], item["calories_per_rep"]
+        ),
+        description=item["description"],
+    )
+    for item in DEFAULT_EXERCISES
 ]
 
 # ---------------------------------------------------------------------------

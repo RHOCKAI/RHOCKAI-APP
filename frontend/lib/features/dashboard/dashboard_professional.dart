@@ -12,6 +12,8 @@ import 'package:rhockai/features/gamification/widgets/level_progress_card.dart';
 import 'package:rhockai/shared/widgets/pulse_animation.dart';
 import 'package:rhockai/core/config/app_theme.dart';
 import 'package:rhockai/core/config/design_system.dart';
+import 'package:rhockai/core/providers/api_client_provider.dart';
+import 'package:rhockai/core/services/health_service.dart';
 import 'package:rhockai/features/dashboard/widgets/calendar_card.dart';
 import 'package:rhockai/features/dashboard/widgets/muscle_heatmap_card.dart';
 import 'package:rhockai/features/gamification/widgets/squad_challenge_card.dart';
@@ -44,6 +46,23 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
   String selectedExercise = 'Push-Ups';
   int currentReps = 12;
   int postureAccuracy = 85;
+  DailyReadinessData? _readiness;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadReadiness());
+    });
+  }
+
+  Future<void> _loadReadiness() async {
+    final apiClient = ref.read(apiClientProvider);
+    final readiness = await HealthService().syncDailyReadiness(apiClient);
+    if (mounted && readiness != null) {
+      setState(() => _readiness = readiness);
+    }
+  }
 
   Future<void> _logout() async {
     await _authRepo.logout();
@@ -169,7 +188,11 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
                         const SizedBox(height: 32),
 
                         // AI Intelligence Row
-                        _buildIntelligenceRow(isMobile),
+                        if (_readiness != null) ...[
+                          _buildReadinessCard(_readiness!),
+                          const SizedBox(height: 24),
+                        ],
+                        _buildIntelligenceRow(isMobile, currentUser),
 
                         const SizedBox(height: 32),
 
@@ -395,23 +418,92 @@ class _ProfessionalDashboardState extends ConsumerState<ProfessionalDashboard> {
     );
   }
 
-  Widget _buildIntelligenceRow(bool isMobile) {
+  Widget _buildReadinessCard(DailyReadinessData readiness) {
+    final color = readiness.readinessScore >= 75
+        ? AppTheme.neonGreen
+        : readiness.readinessScore >= 50
+            ? AppTheme.neonBlue
+            : AppTheme.neonOrange;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: AppTheme.cardDecoration(context),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withValues(alpha: 0.15),
+              border: Border.all(color: color, width: 2),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '${readiness.readinessScore}',
+              style: TextStyle(
+                color: color,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                fontFamily: 'Rajdhani',
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'DAILY READINESS · ${(readiness.intensityMultiplier * 100).round()}% LOAD',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Rajdhani',
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  readiness.coachingNote,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.75),
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIntelligenceRow(bool isMobile, Map<String, dynamic>? currentUser) {
+    final rating = (currentUser?['ai_fitness_rating'] as num?)?.toInt() ?? 0;
+    final rawLevel = (currentUser?['fitness_level'] as String?) ?? 'beginner';
+    final level = rawLevel.isEmpty
+        ? 'Beginner'
+        : '${rawLevel[0].toUpperCase()}${rawLevel.substring(1)}';
+
     return LayoutBuilder(builder: (context, constraints) {
       if (constraints.maxWidth < 900) {
-        return const Column(
+        return Column(
           children: [
-            FitnessRatingView(rating: 85, level: 'Advanced'),
-            SizedBox(height: 24),
-            _DailyChallengeWrapper(),
+            FitnessRatingView(rating: rating, level: level),
+            const SizedBox(height: 24),
+            const _DailyChallengeWrapper(),
           ],
         );
       }
-      return const Row(
+      return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 2, child: FitnessRatingView(rating: 85, level: 'Advanced')),
-          SizedBox(width: 24),
-          Expanded(flex: 3, child: _DailyChallengeWrapper()),
+          Expanded(flex: 2, child: FitnessRatingView(rating: rating, level: level)),
+          const SizedBox(width: 24),
+          const Expanded(flex: 3, child: _DailyChallengeWrapper()),
         ],
       );
     });

@@ -14,7 +14,9 @@ from app.core.database import get_db
 from app.api.deps import get_current_active_user
 from app.models.user import User, FitnessLevel
 from app.models.workout_session import WorkoutSession
+from app.models.squad import SquadChallenge, SquadChallengeParticipant
 from app.api.v1.endpoints.ai import EXERCISE_CATALOGUE, ExerciseInfo
+import secrets
 
 router = APIRouter()
 
@@ -54,6 +56,36 @@ class VideoShareResponse(BaseModel):
     session_id: int
     video_url: str
     shared_to_social: bool
+
+
+class SquadChallengeCreate(BaseModel):
+    title: Optional[str] = None
+    exercise_type: str
+    duration_days: int = Field(7, ge=1, le=90)
+    target_reps: int = Field(100, ge=1, le=10000)
+
+
+class SquadParticipantOut(BaseModel):
+    user_id: int
+    full_name: str
+    total_reps: int
+    best_accuracy: float
+
+
+class SquadChallengeOut(BaseModel):
+    id: int
+    code: str
+    title: str
+    exercise_type: str
+    duration_days: int
+    target_reps: int
+    expires_at: datetime
+    participants: List[SquadParticipantOut]
+
+
+class SquadProgressUpdate(BaseModel):
+    reps_completed: int = Field(..., ge=1, le=2000)
+    accuracy: float = Field(0.0, ge=0.0, le=100.0)
 
 
 # ---------------------------------------------------------------------------
@@ -280,3 +312,142 @@ async def add_session_video(
         video_url=session.video_url,
         shared_to_social=session.shared_to_social
     )
+
+
+def _serialize_challenge(challenge: SquadChallenge) -> SquadChallengeOut:
+    participants_sorted = sorted(
+        challenge.participants,
+        key=lambda p: (p.total_reps, p.best_accuracy),
+        reverse=True,
+    )
+    return SquadChallengeOut(
+        id=challenge.id,
+        code=challenge.code,
+        title=challenge.title,
+        exercise_type=challenge.exercise_type,
+        duration_days=challenge.duration_days,
+        target_reps=challenge.target_reps,
+        expires_at=challenge.expires_at,
+        participants=[
+            SquadParticipantOut(
+                user_id=p.user_id,
+                full_name=(p.user.full_name if p.user and p.user.full_name else f"Athlete #{p.user_id}"),
+                total_reps=p.total_reps,
+                best_accuracy=round(p.best_accuracy, 1),
+            )
+            for p in participants_sorted
+        ],
+    )
+
+
+@router.post("/challenges", response_model=SquadChallengeOut)
+def create_squad_challenge(
+    payload: SquadChallengeCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SquadChallengeOut:
+    """Create a real Squad Challenge with a shareable invite code."""
+    code = f"RHK-{secrets.token_hex(3).upper()}"
+    now = datetime.now(timezone.utc)
+    title = payload.title or f"{payload.duration_days}-Day {payload.exercise_type.replace('_', ' ').title()} Challenge"
+
+    challenge = SquadChallenge(
+        code=code,
+        creator_id=current_user.id,
+        title=title,
+        exercise_type=payload.exercise_type.lower().strip(),
+        duration_days=payload.duration_days,
+        target_reps=payload.target_reps,
+        expires_at=now + timedelta(days=payload.duration_days),
+    )
+    db.add(challenge)
+    db.flush()
+
+    db.add(SquadChallengeParticipant(challenge_id=challenge.id, user_id=current_user.id))
+    db.commit()
+    db.refresh(challenge)
+    return _serialize_challenge(challenge)
+
+
+@router.get("/challenges", response_model=List[SquadChallengeOut])
+def list_my_challenges(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> List[SquadChallengeOut]:
+    """List squad challenges the current user belongs to."""
+    challenges = (
+        db.query(SquadChallenge)
+        .join(SquadChallengeParticipant)
+        .filter(SquadChallengeParticipant.user_id == current_user.id)
+        .order_by(desc(SquadChallenge.created_at))
+        .all()
+    )
+    return [_serialize_challenge(c) for c in challenges]
+
+
+@router.post("/challenges/{code}/join", response_model=SquadChallengeOut)
+def join_squad_challenge(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SquadChallengeOut:
+    """Join an existing squad challenge via invite code."""
+    challenge = (
+        db.query(SquadChallenge)
+        .filter(SquadChallenge.code == code.strip().upper())
+        .first()
+    )
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge code not found")
+
+    existing = (
+        db.query(SquadChallengeParticipant)
+        .filter(
+            SquadChallengeParticipant.challenge_id == challenge.id,
+            SquadChallengeParticipant.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not existing:
+        db.add(SquadChallengeParticipant(challenge_id=challenge.id, user_id=current_user.id))
+        db.commit()
+        db.refresh(challenge)
+
+    return _serialize_challenge(challenge)
+
+
+@router.post("/challenges/{code}/progress", response_model=SquadChallengeOut)
+def log_challenge_progress(
+    code: str,
+    payload: SquadProgressUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SquadChallengeOut:
+    """Log reps & accuracy toward a squad challenge."""
+    challenge = (
+        db.query(SquadChallenge)
+        .filter(SquadChallenge.code == code.strip().upper())
+        .first()
+    )
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge code not found")
+
+    participant = (
+        db.query(SquadChallengeParticipant)
+        .filter(
+            SquadChallengeParticipant.challenge_id == challenge.id,
+            SquadChallengeParticipant.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not participant:
+        participant = SquadChallengeParticipant(
+            challenge_id=challenge.id, user_id=current_user.id
+        )
+        db.add(participant)
+
+    participant.total_reps += payload.reps_completed
+    participant.best_accuracy = max(participant.best_accuracy, payload.accuracy)
+    db.commit()
+    db.refresh(challenge)
+    return _serialize_challenge(challenge)
